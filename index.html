@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Planificateur de menus — V4 iOS/PWA</title>
+  <meta name="theme-color" content="#0e0f12" />
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    :root{--gap:12px;--radius:12px}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;margin:0;background:#0e0f12;color:#eef1f5;line-height:1.45}
+    header{padding:24px 20px calc(12px + env(safe-area-inset-top)) 20px;background:linear-gradient(180deg,#151922,#0e0f12);position:sticky;top:0;z-index:5}
+    h1{margin:0 0 6px 0;font-size:1.32rem}
+    p.subtitle{margin:0;color:#93a1b3}
+    .clock{font-variant-numeric:tabular-nums;color:#cbd5e1}
+    main{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);padding:16px;padding-bottom:calc(12px + env(safe-area-inset-bottom));max-width:1400px;margin:auto}
+    @media (max-width: 980px){main{grid-template-columns:1fr}}
+    section, .card{background:#161a22;border:1px solid #272c36;border-radius:var(--radius);padding:16px}
+    section h2, .card h2{margin:0 0 12px 0;font-size:1.05rem}
+    .row{display:flex;gap:var(--gap);flex-wrap:wrap}
+    label{display:block;font-size:.95rem;margin-bottom:6px}
+    input[type="number"], input[type="text"], input[type="date"], select, textarea{
+      width:100%;padding:11px;border-radius:12px;border:1px solid #2b3240;background:#0f131a;color:#e7ebf2;font-size:16px;
+    }
+    textarea{min-height:70px;resize:vertical}
+    .pill{display:inline-flex;align-items:center;gap:8px;border:1px solid #2b3240;background:#0f131a;
+      padding:10px 12px;border-radius:999px;font-size:15px;margin:6px 8px 0 0;cursor:pointer}
+    .pill input{margin:0}
+    .btn{appearance:none;border:1px solid #3a4354;background:#1b2230;color:#fff;padding:12px 14px;border-radius:14px;
+      cursor:pointer;font-weight:700;font-size:15px;-webkit-tap-highlight-color: transparent}
+    .btn:active{transform:translateY(1px)}
+    .btn.primary{background:#2a6df4;border-color:#2a6df4}
+    .toolbar{display:flex;gap:10px;flex-wrap:wrap}
+    .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--gap)}
+    .small{color:#98a4b5;font-size:.9rem}
+    .kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+    .kpi .tile{background:#0f131a;border:1px dashed #2b3240;border-radius:12px;padding:10px;text-align:center}
+    .tag{display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid #2b3240;font-size:.8rem;margin-right:6px;color:#c6cfdb}
+    .muted{color:#8a96a9}
+    .recipe{display:flex;flex-direction:column;gap:6px}
+    .recipe h3{margin:0;font-size:1.03rem}
+    .divider{height:1px;background:#242a36;margin:12px 0}
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+    .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--gap)}
+    @media (max-width:760px){.grid-2,.grid-3{grid-template-columns:1fr}}
+    table{width:100%;border-collapse:collapse}
+    th, td{border-bottom:1px solid #283042;padding:8px 6px;text-align:left;font-size:.95rem}
+    th{color:#aeb8c7;font-weight:600}
+    .table-actions{display:flex;gap:6px}
+    .caps{letter-spacing:.02em;text-transform:uppercase;font-size:.72rem;color:#9aa6b8}
+    .danger{background:#8b1e28;border-color:#8b1e28}
+    .success{background:#1f684d;border-color:#1f684d}
+    @media print{
+      header, footer, .btn, .toolbar{display:none !important}
+      body{background:#fff;color:#000}
+      section, .card{border:none}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Planificateur de menus — V4</h1>
+    <p class="subtitle">Unités & conversions • Batch cooking • IG estimé • Import/Export recettes • iPhone/PWA <span class="clock" id="clock"></span></p>
+  </header>
+
+  <main>
+    <section id="inputs">
+      <h2>Paramètres & convives</h2>
+      <div class="card">
+        <h2>Profils convives</h2>
+        <div class="small muted">Ajoute des personnes avec leurs préférences. Portions : Adulte=1, Enfant 5–10=0,6, &lt;5 ans=0,5.</div>
+        <div class="grid-3">
+          <div><label>Nom</label><input id="pName" type="text" placeholder="ex. Alex"></div>
+          <div><label>Type</label>
+            <select id="pType"><option value="adult">Adulte</option><option value="kid510">Enfant 5–10</option><option value="kidU5">Enfant &lt;5</option></select>
+          </div>
+          <div><label>Tags</label><input id="pTags" type="text" placeholder="ex. vegetarien, diabete"></div>
+        </div>
+        <div class="toolbar" style="margin-top:8px">
+          <button class="btn success" onclick="addPerson()">+ Ajouter le convive</button>
+          <button class="btn" onclick="saveAll()">💾 Sauvegarder réglages</button>
+        </div>
+        <div class="divider"></div>
+        <table id="peopleTable"><thead><tr><th>Nom</th><th>Type</th><th>Tags</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+
+      <div class="card">
+        <h2>Objectifs globaux</h2>
+        <div>
+          <label class="pill"><input type="checkbox" id="objIG"> IG bas</label>
+          <label class="pill"><input type="checkbox" id="objMicrobiome" checked> Microbiote</label>
+          <label class="pill"><input type="checkbox" id="objDiabetes"> Diabétique</label>
+          <label class="pill"><input type="checkbox" id="objChol"> Cholestérol</label>
+          <label class="pill"><input type="checkbox" id="objEveningPasta"> + Pâtes le soir</label>
+          <label class="pill"><input type="checkbox" id="objRationalize" checked> Batch / Rationaliser</label>
+        </div>
+        <div class="divider"></div>
+        <div class="grid-3">
+          <div>
+            <label>Saisons</label>
+            <div>
+              <label class="pill"><input type="checkbox" class="season" value="ete"> Été</label>
+              <label class="pill"><input type="checkbox" class="season" value="automne"> Automne</label>
+              <label class="pill"><input type="checkbox" class="season" value="hiver"> Hiver</label>
+              <label class="pill"><input type="checkbox" class="season" value="printemps"> Printemps</label>
+            </div>
+          </div>
+          <div>
+            <label>Max ingrédients / recette</label>
+            <select id="maxIngredients"><option value="">Aucune limite</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
+          </div>
+          <div>
+            <label>Envies / Exclusions</label>
+            <input id="cravings" type="text" placeholder="envies (ex. plancha, épicé)"> 
+            <input id="exclusions" type="text" placeholder="exclusions (ex. poivron, porc)" style="margin-top:6px">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Stock (avec DLC & conversions)</h2>
+        <div class="grid-3">
+          <div><label>Ingrédient</label><input id="ingName" type="text" placeholder="ex. tomates"></div>
+          <div><label>Qté</label><input id="ingQty" type="text" placeholder="ex. 4, 500 g"></div>
+          <div><label>Unité</label><input id="ingUnit" type="text" placeholder="g, ml, pièce"></div>
+        </div>
+        <div class="grid-3" style="margin-top:8px">
+          <div><label>Catégorie</label>
+            <select id="ingCat"><option value="frais">Frais</option><option value="sec">Sec</option><option value="frais-prot">Viande/Poisson</option><option value="frais-laitier">Laitier</option><option value="surgelé">Surgelé</option></select>
+          </div>
+          <div><label>DLC</label><input id="ingDlc" type="date"></div>
+          <div style="display:flex;align-items:end"><button class="btn success" onclick="addStock()">+ Ajouter au stock</button></div>
+        </div>
+        <div class="divider"></div>
+        <table id="stockTable"><thead><tr><th>Ingrédient</th><th>Qté</th><th>Unité</th><th>Cat.</th><th>DLC</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+
+      <div class="card">
+        <h2>Recettes (import/export)</h2>
+        <div class="toolbar">
+          <button class="btn" onclick="exportRecipes()">⤓ Export JSON</button>
+          <button class="btn" onclick="importRecipes()">⤒ Import JSON</button>
+          <button class="btn danger" onclick="resetRecipes()">↺ Réinitialiser</button>
+        </div>
+        <textarea id="recipesJson" placeholder='Colle ici du JSON de recettes (format export).'></textarea>
+      </div>
+
+      <div class="card">
+        <h2>Génération & export</h2>
+        <div class="grid-3">
+          <div><label>Horizon menus</label><select id="horizon"><option value="1">1 jour</option><option value="3">3 jours</option><option value="5">5 jours</option><option value="7" selected>7 jours</option></select></div>
+          <div><label>Courses (frais)</label><select id="shopHorizon"><option value="2">2 jours</option><option value="3" selected>3 jours</option><option value="4">4 jours</option><option value="5">5 jours</option><option value="6">6 jours</option><option value="7">Semaine</option></select></div>
+          <div style="display:flex;align-items:end;gap:8px">
+            <button class="btn primary" onclick="generateMenus()">⚡ Générer</button>
+            <button class="btn" onclick="exportPlan()">⤓ Export texte</button>
+            <button class="btn" onclick="window.print()">🖨️ Export PDF (Imprimer)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="outputs">
+      <h2>Propositions & batch cooking</h2>
+      <div class="kpi">
+        <div class="tile"><div class="small muted">Objectifs</div><div id="kpiObjectives">—</div></div>
+        <div class="tile"><div class="small muted">Utilisation stock</div><div id="kpiMatch">—</div></div>
+        <div class="tile"><div class="small muted">Temps cuisine</div><div id="kpiTime">—</div></div>
+        <div class="tile"><div class="small muted">Proches DLC</div><div id="kpiDlc">—</div></div>
+        <div class="tile"><div class="small muted">IG moyen</div><div id="kpiIG">—</div></div>
+      </div>
+
+      <div id="menuArea"></div>
+
+      <div class="card">
+        <h2>Plan de batch cooking (suggestions)</h2>
+        <div id="batchArea" class="small"></div>
+      </div>
+
+      <div class="card">
+        <h2>Liste de courses</h2>
+        <div class="grid-2">
+          <div><h3>Frais</h3><div id="shoppingFresh"></div></div>
+          <div><h3>Secs</h3><div id="shoppingDry"></div></div>
+        </div>
+        <div class="divider"></div>
+        <div class="toolbar">
+          <button class="btn success" onclick="commitPlan()">✅ Valider & déduire du stock</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Historique</h2>
+        <div id="history" class="small"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer><span class="small muted">iPhone : Safari → Partager → « Ajouter à l’écran d’accueil » pour l’installer comme app.</span></footer>
+
+  <script>
+    if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }
+    function updateClock(){ const d=new Date(); const fmt=d.toLocaleString('fr-FR',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}); document.getElementById('clock').textContent="• "+fmt; } setInterval(updateClock,30000); updateClock();
+
+    // ---------------- People profiles ----------------
+    let PEOPLE = []; // {name,type('adult'|'kid510'|'kidU5'), tags:['vegetarien','diabete',...]}
+    function addPerson(){
+      const name=document.getElementById('pName').value.trim(); if(!name) return alert("Nom ?");
+      const type=document.getElementById('pType').value;
+      const tags=(document.getElementById('pTags').value.toLowerCase().split(/[,\s]+/).filter(Boolean));
+      PEOPLE.push({name,type,tags});
+      document.getElementById('pName').value=""; document.getElementById('pTags').value="";
+      renderPeople(); saveSettings();
+    }
+    function removePerson(i){ PEOPLE.splice(i,1); renderPeople(); saveSettings(); }
+    function portionFactor(){
+      let total=0;
+      for(const p of PEOPLE){
+        if(p.type==='adult') total+=1;
+        else if(p.type==='kid510') total+=0.6;
+        else if(p.type==='kidU5') total+=0.5;
+      }
+      if(total===0) total=2; // default 2 adults for first use
+      return total;
+    }
+    function aggregatePeopleConstraints(){
+      const tags = new Set();
+      PEOPLE.forEach(p => p.tags.forEach(t => tags.add(t)));
+      return Array.from(tags);
+    }
+    function renderPeople(){
+      const tb=document.querySelector("#peopleTable tbody"); tb.innerHTML="";
+      PEOPLE.forEach((p,i)=>{
+        const tr=document.createElement('tr');
+        tr.innerHTML=`<td>${p.name}</td><td>${p.type}</td><td>${p.tags.join(', ')}</td><td><button class="btn" onclick="removePerson(${i})">Retirer</button></td>`;
+        tb.appendChild(tr);
+      });
+    }
+
+    // ---------------- Inventory ----------------
+    const FRESH_HINTS = ["tomate","concombre","courgette","aubergine","salade","mâche","fruits","pomme","banane","poivron","citron","yaourt","fromage","poisson","vive","maquereau","viande","jambon","avocat","épinards","herbes","fruits rouges","oeufs","œufs"];
+    const DRY_HINTS = ["pâtes","quinoa","riz","épeautre","lentilles","huile","parmesan","bouillon","graines","lin","chia","pain","semoule","farine","flocons"];
+    function guessCategory(name){ const n=name.toLowerCase(); if(FRESH_HINTS.some(k=> n.includes(k))) return "frais"; if(DRY_HINTS.some(k=> n.includes(k))) return "sec"; return "sec"; }
+
+    let STOCK = []; // {name, qty:number, unit:string, cat, dlc, addedAt}
+    function loadStock(){ STOCK = JSON.parse(localStorage.getItem("menus.stock")||"[]"); }
+    function saveStock(){ localStorage.setItem("menus.stock", JSON.stringify(STOCK)); renderStock(); }
+    function addStock(){
+      const name = document.getElementById('ingName').value.trim(); if(!name) return alert("Ingrédient ?");
+      const qtyStr = document.getElementById('ingQty').value.trim() || "1";
+      const unit = document.getElementById('ingUnit').value.trim() || "";
+      const cat = document.getElementById('ingCat').value || guessCategory(name);
+      const dlc = document.getElementById('ingDlc').value || "";
+      const qty = parseFloat(qtyStr.replace(",",".")); const q = isNaN(qty) ? 1 : qty;
+      STOCK.push({name, qty:q, unit, cat, dlc, addedAt: Date.now()});
+      saveStock();
+      ['ingName','ingQty','ingUnit','ingDlc'].forEach(id=>document.getElementById(id).value=""); document.getElementById('ingCat').value="frais";
+    }
+    function removeStock(index){ if(confirm("Retirer du stock ?")){ STOCK.splice(index,1); saveStock(); } }
+    function renderStock(){
+      const tb = document.querySelector("#stockTable tbody"); tb.innerHTML = "";
+      const now = new Date();
+      const sorted = [...STOCK].sort((a,b)=> (a.dlc||"") < (b.dlc||"") ? -1 : (a.dlc||"")>(b.dlc||"")?1:0);
+      sorted.forEach((it,i)=>{
+        const tr = document.createElement('tr');
+        let dlcTxt = it.dlc || "—";
+        if(it.dlc){
+          const d = new Date(it.dlc+"T23:59:59"); const days = Math.ceil((d - now)/(1000*60*60*24));
+          if(days <= 2) dlcTxt += ` <span class="tag" style="border-color:#ff6b6b;color:#ff6b6b">J-${days}</span>`;
+          else if(days <= 5) dlcTxt += ` <span class="tag" style="border-color:#f4d35e;color:#f4d35e">J-${days}</span>`;
+        }
+        tr.innerHTML = `<td>${it.name}</td><td>${it.qty}</td><td>${it.unit||""}</td><td>${it.cat}</td><td>${dlcTxt}</td>
+                        <td class="table-actions"><button class="btn" onclick="removeStock(${i})">Retirer</button></td>`;
+        tb.appendChild(tr);
+      });
+    }
+
+    // ---------------- Recipes with IG scores ----------------
+    // IG map: bas≈35, mod≈55, haut≈70 (approx estimations)
+    const IG_MAP = { bas: 35, mod: 55, haut: 70 };
+    // Base dataset; user can import to override/extend
+    let RECIPES = [
+      { id:"salade-epautre-mak", title:"Salade de petit épeautre, maquereau fumé & mâche", meal:"midi", time:15, ig:"bas",
+        tags:["microbiote","chol-friendly","diab-friendly","u5-ok"], seasons:["ete","printemps","automne"],
+        ingredients:{ "petit épeautre cuit (g)":120, "maquereau fumé (g)":60, "mâche (g)":40, "tomates (pièces)":0.5, "huile de colza (càs)":0.5, "citron (pièces)":0.25 },
+        steps:["Effilocher le maquereau.","Mélanger épeautre, mâche, tomates.","Assaisonner huile de colza et citron."]},
+      { id:"vive-plancha", title:"Filets de vive à la plancha, tian rapide & riz complet", meal:"soir", time:30, ig:"bas",
+        tags:["microbiote","diab-friendly","child-pleaser","u5-ok"], seasons:["ete","printemps","automne"],
+        ingredients:{ "filets de vive (g)":150, "aubergine (pièces)":0.3, "courgette (pièces)":0.4, "tomates (pièces)":0.5, "huile d'olive (càs)":0.5, "riz complet cuit (g)":100 },
+        steps:["Cuire les légumes en tranches (four/poêle).","Saisir la vive à la plancha.","Servir avec riz complet."]},
+      { id:"pates-completes-tomates", title:"Pâtes complètes aux tomates, ail & huile d'olive", meal:"soir", time:18, ig:"mod",
+        tags:["microbiote","child-pleaser","veg","u5-ok"], seasons:["ete","printemps","automne","hiver"],
+        ingredients:{ "pâtes complètes sèches (g)":80, "tomates (pièces)":1, "ail (gousses)":0.5, "huile d'olive (càs)":0.5 },
+        steps:["Cuire les pâtes al dente.","Sauter tomates en cubes avec ail.","Mélanger avec l'huile crue."]},
+      { id:"tzatziki-chia", title:"Tzatziki au yaourt de brebis & graines de chia", meal:"entree", time:10, ig:"bas",
+        tags:["microbiote","chol-friendly","diab-friendly","veg","u5-ok","aphro"], seasons:["ete","printemps"],
+        ingredients:{ "concombre (pièces)":0.5, "yaourt de brebis (g)":100, "graines de chia (càc)":1, "ail (gousses)":0.2 },
+        steps:["Râper le concombre, presser.","Mélanger avec yaourt, ail, chia.","Assaisonner."]},
+      { id:"gaspacho-rouge", title:"Gaspacho doux sans poivron", meal:"entree", time:12, ig:"bas",
+        tags:["microbiote","chol-friendly","diab-friendly","vegan","u5-ok"], seasons:["ete"],
+        ingredients:{ "tomates (pièces)":1, "concombre (pièces)":0.25, "pain complet (g)":20, "huile d'olive (càs)":0.5 },
+        steps:["Mixer le tout, bien assaisonner.","Servir frais."]},
+      { id:"buddha-bowl-lentilles", title:"Buddha bowl lentilles, avocat & herbes", meal:"midi", time:20, ig:"bas",
+        tags:["microbiote","chol-friendly","diab-friendly","vegan","u5-ok","aphro"], seasons:["ete","printemps","automne"],
+        ingredients:{ "lentilles cuites (g)":120, "avocat (pièces)":0.3, "herbes fraîches (g)":5, "huile de colza (càs)":0.5 },
+        steps:["Assembler lentilles, avocat, herbes.","Assaisonner."]},
+      { id:"omelette-epinards", title:"Omelette aux épinards & salade verte", meal:"midi", time:12, ig:"bas",
+        tags:["microbiote","chol-friendly","diab-friendly","veg","u5-ok"], seasons:["printemps","ete","automne"],
+        ingredients:{ "oeufs (pièces)":2, "épinards (g)":60, "salade verte (g)":50, "huile d'olive (càs)":0.3 },
+        steps:["Sauter les épinards, ajouter les oeufs.","Servir avec salade."]},
+      { id:"yaourt-fruits-rouges", title:"Yaourt nature, fruits rouges & graines de lin", meal:"dessert", time:3, ig:"bas",
+        tags:["microbiote","chol-friendly","diab-friendly","veg","u5-ok","aphro"], seasons:["ete","printemps","automne"],
+        ingredients:{ "yaourt nature (g)":125, "fruits rouges (g)":60, "graines de lin moulues (càc)":1 },
+        steps:["Assembler dans un bol."]},
+      { id:"risotto-coquillettes", title:"Risotto de coquillettes complètes au jambon", meal:"soir", time:25, ig:"mod",
+        tags:["child-pleaser","u5-ok"], seasons:["ete","automne","hiver","printemps"],
+        ingredients:{ "coquillettes complètes sèches (g)":80, "jambon blanc (g)":40, "parmesan (g)":10, "bouillon (ml)":200 },
+        steps:["Cuire comme un risotto, ajouter jambon et parmesan."]},
+      { id:"poisson-papillote", title:"Poisson blanc en papillote, légumes & quinoa", meal:"soir", time:28, ig:"bas",
+        tags:["microbiote","diab-friendly","chol-friendly","u5-ok"], seasons:["ete","printemps","automne","hiver"],
+        ingredients:{ "poisson blanc (g)":150, "courgette (pièces)":0.4, "tomates (pièces)":0.5, "quinoa cuit (g)":110, "huile d'olive (càs)":0.3 },
+        steps:["Cuire le poisson et les légumes en papillote.","Servir avec quinoa."]},
+      { id:"salade-pates-ete", title:"Salade de pâtes complètes estivale", meal:"midi", time:15, ig:"mod",
+        tags:["microbiote","child-pleaser","veg","u5-ok"], seasons:["ete"],
+        ingredients:{ "pâtes complètes sèches (g)":70, "tomates (pièces)":1, "huile d'olive (càs)":0.5, "ail (gousses)":0.3 },
+        steps:["Cuire les pâtes, mélanger avec tomates et huile."]},
+      { id:"soupe-froide-verte", title:"Soupe froide verte (courgette, herbes)", meal:"entree", time:15, ig:"bas",
+        tags:["microbiote","chol-friendly","diab-friendly","veg","u5-ok"], seasons:["ete","printemps"],
+        ingredients:{ "courgette (pièces)":0.5, "yaourt nature (g)":60, "herbes fraîches (g)":5 },
+        steps:["Cuire rapide la courgette, mixer avec yaourt et herbes."]},
+      // New recipes V4
+      { id:"chili-sin-carne", title:"Chili sin carne (haricots rouges & maïs)", meal:"soir", time:35, ig:"mod",
+        tags:["vegan","microbiote","child-pleaser"], seasons:["automne","hiver","printemps"],
+        ingredients:{ "haricots rouges cuits (g)":150, "maïs (g)":80, "tomates (pièces)":1, "oignon (pièces)":0.3, "ail (gousses)":0.5 }
+      },
+      { id:"dahl-lentilles-corail", title:"Dahl de lentilles corail express", meal:"soir", time:25, ig:"bas",
+        tags:["vegan","microbiote","u5-ok"], seasons:["automne","hiver","printemps","ete"],
+        ingredients:{ "lentilles corail (g)":90, "lait de coco (ml)":80, "tomates (pièces)":0.5, "oignon (pièces)":0.3 }
+      },
+      { id:"poulet-citron", title:"Poulet au citron & semoule", meal:"midi", time:28, ig:"mod",
+        tags:["u5-ok"], seasons:["printemps","ete","automne"],
+        ingredients:{ "poulet (g)":150, "citron (pièces)":0.25, "semoule (g)":80, "huile d'olive (càs)":0.4 }
+      },
+      { id:"tofu-teriyaki", title:"Tofu teriyaki & quinoa", meal:"soir", time:22, ig:"bas",
+        tags:["vegan","microbiote"], seasons:["toute"],
+        ingredients:{ "tofu (g)":120, "quinoa cuit (g)":110, "sauce soja (ml)":10, "miel (g)":8 }
+      }
+    ];
+
+    // Import/Export
+    function exportRecipes(){ document.getElementById('recipesJson').value = JSON.stringify(RECIPES, null, 2); }
+    function importRecipes(){
+      try{
+        const arr = JSON.parse(document.getElementById('recipesJson').value);
+        if(!Array.isArray(arr)) return alert("Format invalide (attendu: tableau JSON).");
+        RECIPES = arr;
+        alert("Recettes importées ✅");
+      }catch(e){ alert("JSON invalide : "+e.message); }
+    }
+    function resetRecipes(){ if(confirm("Revenir aux recettes par défaut ?")) location.reload(); }
+
+    // ---------------- Matching & conversions ----------------
+    const PIECE_TO_G = {
+      "tomate":120, "citron":120, "concombre":200, "courgette":180, "aubergine":300, "oignon":110,
+      "ail":3, "avocat":170, "oeufs":60, "œufs":60, "fruits rouges":100, "pain complet":30,
+      "herbes fraîches":5, "salade verte":50, "mâche":40, "poisson blanc":150, "filets de vive":150,
+      "jambon blanc":40, "parmesan":10
+    };
+    function getUnitFromKey(key){
+      if(/\(g\)/.test(key)) return "g";
+      if(/\(ml\)/.test(key)) return "ml";
+      if(/\(pièces?\)/.test(key)) return "piece";
+      if(/\(càs\)/.test(key)) return "càs";
+      if(/\(càc\)/.test(key)) return "càc";
+      return "unit";
+    }
+    function baseName(ing){ return ing.split("(")[0].toLowerCase().trim(); }
+
+    function convertQtyForStock(ingKey, neededQty, stockItem){
+      const recipeUnit = getUnitFromKey(ingKey);
+      const stockUnit = (stockItem.unit||"").toLowerCase().trim();
+      // Harmonize simple cases
+      if((recipeUnit==="g" && stockUnit in {"g":1,"kg":1}) || (recipeUnit==="ml" && stockUnit in {"ml":1,"l":1})){
+        if(stockUnit==="kg") return neededQty/1000.0; // compare in kg? better convert stock to g. Let's convert stock qty to g in comparisons, so returned qty remains 'g' for deduction.
+      }
+      // piece ↔ g using PIECE_TO_G map
+      const base = baseName(ingKey);
+      const key = Object.keys(PIECE_TO_G).find(k => base.includes(k) || k.includes(base));
+      if(key){
+        const gPerPiece = PIECE_TO_G[key];
+        if(recipeUnit==="piece" and stockUnit in {"g":1,"kg":1}):
+          return neededQty * gPerPiece;  # need grams
+        if(recipeUnit==="g" and stockUnit in {"piece":1,"pcs":1,"pièce":1,"pieces":1,"pc":1}):
+          return neededQty / gPerPiece;  # need pieces
+      }
+      // tablespoons/teaspoons rough: 1 càs ~ 15ml (or 12g oil), 1 càc ~ 5ml
+      if(recipeUnit==="càs" and stockUnit in {"ml":1,"l":1}): return neededQty*15;
+      if(recipeUnit==="càc" and stockUnit in {"ml":1,"l":1}): return neededQty*5;
+      if(recipeUnit==="ml" and stockUnit in {"càs":1}): return neededQty/15;
+      if(recipeUnit==="ml" and stockUnit in {"càc":1}): return neededQty/5;
+      // Fallback: return as-is
+      return neededQty;
+    }
+
+    function canCoverFromStock(ingKey, neededQty, stockItem){
+      // Compare needed vs stock, with simple conversions
+      const recipeUnit = getUnitFromKey(ingKey);
+      const stockUnit = (stockItem.unit||"").toLowerCase().trim();
+      let needInStockUnit = neededQty;
+
+      // mass conversions
+      if(recipeUnit==="g" && stockUnit==="kg"){ needInStockUnit = neededQty/1000; }
+      if(recipeUnit==="kg" && stockUnit==="g"){ needInStockUnit = neededQty*1000; }
+      // volume
+      if(recipeUnit==="ml" && stockUnit==="l"){ needInStockUnit = neededQty/1000; }
+      if(recipeUnit==="l" && stockUnit==="ml"){ needInStockUnit = neededQty*1000; }
+
+      // piece<->g using map
+      const base = baseName(ingKey);
+      const key = Object.keys(PIECE_TO_G).find(k => base.includes(k) || k.includes(base));
+      if(key){
+        const gPerPiece = PIECE_TO_G[key];
+        if(recipeUnit==="piece" && stockUnit in {"g":1,"kg":1}){
+          needInStockUnit = (neededQty*gPerPiece) / (stockUnit==="kg" ? 1000 : 1);
+        }
+        if(recipeUnit==="g" && stockUnit in {"piece":1,"pcs":1,"pièce":1,"pieces":1,"pc":1}){
+          needInStockUnit = neededQty / gPerPiece;
+        }
+      }
+      // spoons vs ml
+      if(recipeUnit==="càs" && stockUnit in {"ml":1,"l":1}){ needInStockUnit = neededQty*15 / (stockUnit==="l"?1000:1); }
+      if(recipeUnit==="càc" && stockUnit in {"ml":1,"l":1}){ needInStockUnit = neededQty*5 / (stockUnit==="l"?1000:1); }
+
+      return (stockItem.qty||0) >= needInStockUnit - 1e-6;
+    }
+
+    function deductStock(ingKey, usedQty){
+      const base = baseName(ingKey);
+      const idx = STOCK.findIndex(s => s.name.toLowerCase().includes(base) || base.includes(s.name.toLowerCase()));
+      if(idx<0) return;
+      const item = STOCK[idx];
+      const recipeUnit = getUnitFromKey(ingKey);
+      let dec = usedQty;
+      // convert to stock unit for deduction
+      const stockUnit = (item.unit||"").toLowerCase();
+      if(recipeUnit==="g" && stockUnit==="kg") dec = usedQty/1000;
+      if(recipeUnit==="kg" && stockUnit==="g") dec = usedQty*1000;
+      if(recipeUnit==="ml" && stockUnit==="l") dec = usedQty/1000;
+      if(recipeUnit==="l" && stockUnit==="ml") dec = usedQty*1000;
+      const key = Object.keys(PIECE_TO_G).find(k => base.includes(k) || k.includes(base));
+      if(key){
+        const gPerPiece = PIECE_TO_G[key];
+        if(recipeUnit==="piece" && stockUnit in {"g":1,"kg":1}) dec = (usedQty*gPerPiece)/(stockUnit==="kg"?1000:1);
+        if(recipeUnit==="g" && stockUnit in {"piece":1,"pcs":1,"pièce":1,"pieces":1,"pc":1}) dec = usedQty / gPerPiece;
+      }
+      if(recipeUnit==="càs" && stockUnit in {"ml":1,"l":1}) dec = usedQty*15/(stockUnit==="l"?1000:1);
+      if(recipeUnit==="càc" && stockUnit in {"ml":1,"l":1}) dec = usedQty*5/(stockUnit==="l"?1000:1);
+
+      item.qty = Math.max(0, (item.qty||0) - dec);
+      if(item.qty <= 0.0001){ STOCK.splice(idx,1); }
+    }
+
+    // ---------------- Objectives & filters ----------------
+    function getSeasonsSelected(){ return Array.from(document.querySelectorAll('.season:checked')).map(x=>x.value); }
+    function objectives(){
+      const tags = aggregatePeopleConstraints();
+      return {
+        ig: document.getElementById('objIG').checked || tags.includes("ig"),
+        microbiome: document.getElementById('objMicrobiome').checked || tags.includes("microbiote"),
+        diabetes: document.getElementById('objDiabetes').checked || tags.includes("diabete"),
+        chol: document.getElementById('objChol').checked || tags.includes("cholesterol"),
+        eveningPasta: document.getElementById('objEveningPasta').checked,
+        rationalize: document.getElementById('objRationalize').checked,
+        veg: tags.includes("vegetarien"),
+        vegan: tags.includes("vegan") || tags.includes("vegetalien"),
+        childU5: PEOPLE.some(p=>p.type==='kidU5'),
+        seasons: getSeasonsSelected(),
+        maxIng: Number(document.getElementById('maxIngredients').value || 0),
+        cravings: document.getElementById('cravings').value.toLowerCase(),
+        exclusions: document.getElementById('exclusions').value.toLowerCase(),
+        horizon: Number(document.getElementById('horizon').value),
+        shopHorizon: Number(document.getElementById('shopHorizon').value)
+      }
+    }
+    function includesAny(text, words){ return words.some(w => w && text.includes(w)); }
+    function ingCount(recipe){ return Object.keys(recipe.ingredients).length; }
+    function hasAny(arrA, arrB){ return arrA.some(x=>arrB.includes(x)); }
+    function compatibleWithObjectives(recipe, obj){
+      if(obj.ig && recipe.ig !== "bas") return false;
+      if(obj.microbiome && !recipe.tags.includes("microbiote")) return false;
+      if(obj.diabetes && !recipe.tags.includes("diab-friendly")) return false;
+      if(obj.chol && !recipe.tags.includes("chol-friendly")) return false;
+      if(obj.childU5 && !recipe.tags.includes("u5-ok")) return false;
+      if(obj.vegan && !recipe.tags.includes("vegan")) return false;
+      if(obj.veg && !(recipe.tags.includes("veg") || recipe.tags.includes("vegan"))) return false;
+      if(obj.seasons.length && !hasAny(recipe.seasons || [], obj.seasons)) return false;
+      if(obj.maxIng && ingCount(recipe) > obj.maxIng) return false;
+      if(obj.exclusions){
+        const excl = obj.exclusions.split(/[,\s]+/).filter(Boolean);
+        const hay = (recipe.title + " " + (recipe.tags||[]).join(" ") + " " + Object.keys(recipe.ingredients).join(" ")).toLowerCase();
+        if(includesAny(hay, excl)) return false;
+      }
+      return true;
+    }
+
+    // ---------------- Planning ----------------
+    function getIGNumeric(rec){ return IG_MAP[rec.ig] || 55; }
+    function scaleIngredients(ingredients, factor){
+      const out = {}; for(const k in ingredients){ const val=ingredients[k]*factor; out[k]=/\(g\)|\(ml\)/.test(k) ? Math.round(val) : Math.round(val*10)/10; } return out;
+    }
+    function baseNames(ingredients){ return Object.keys(ingredients).map(k => baseName(k)); }
+
+    function matchRecipe(recipe, inv){
+      const totals = Object.keys(recipe.ingredients).length;
+      let matched = 0; let dlcBonus=0;
+      const now=new Date();
+      for(const ing in recipe.ingredients){
+        const base = baseName(ing);
+        const item = inv.find(s => s.name.toLowerCase().includes(base) || base.includes(s.name.toLowerCase()));
+        if(item){
+          matched++;
+          if(item.dlc){
+            const d=new Date(item.dlc+"T23:59:59"); const days=Math.ceil((d-now)/(1000*60*60*24));
+            if(days <= 2) dlcBonus += 0.25; else if(days <= 5) dlcBonus += 0.1;
+          }
+        }
+      }
+      return { matched, totals, score: matched/totals + dlcBonus };
+    }
+
+    function generateMenus(){
+      loadStock(); // ensure latest
+      const inv = [...STOCK.map(s=>({...s}))];
+      const obj = objectives();
+      const factor = portionFactor();
+
+      const days = obj.horizon;
+      const planByDay = [];
+      const startDate = new Date();
+
+      for(let d=0; d<days; d++){
+        const dayCandidates = RECIPES.filter(r => compatibleWithObjectives(r, obj)).map(r => ({ r, m: matchRecipe(r, inv) }));
+        const craveWords = obj.cravings.split(/[,\s]+/).filter(Boolean);
+        const eveningPref = x => (obj.eveningPasta && x.r.meal==="soir" && /pâtes|coquillettes/.test(x.r.title.toLowerCase())) ? 0.08 : 0;
+        const cravePref = x => includesAny((x.r.title + " " + (x.r.tags||[]).join(" ")).toLowerCase(), craveWords) ? 0.06 : 0;
+        dayCandidates.sort((a,b)=> (b.m.score + eveningPref(b) + cravePref(b)) - (a.m.score + eveningPref(a) + cravePref(a)) || a.r.time - b.r.time);
+
+        const plan = [];
+        const entree = dayCandidates.find(x=>x.r.meal==="entree"); if(entree) plan.push(entree);
+        const mids = dayCandidates.filter(x=>x.r.meal==="midi");
+        const soirs = dayCandidates.filter(x=>x.r.meal==="soir");
+        let bestPair=null, bestScore=-1;
+        for(const m of mids){
+          for(const s of soirs){
+            let score = m.m.score + s.m.score + eveningPref(s) + cravePref(m) + cravePref(s);
+            if(obj.rationalize){ const overlap = baseNames(m.r.ingredients).filter(x=> baseNames(s.r.ingredients).includes(x)).length; score += overlap * 0.12; }
+            if(score > bestScore){ bestScore = score; bestPair = {m,s}; }
+          }
+        }
+        if(bestPair){ plan.push(bestPair.m); plan.push(bestPair.s); } else {
+          const mid = dayCandidates.find(x=>x.r.meal==="midi"); if(mid) plan.push(mid);
+          const soir = dayCandidates.find(x=>x.r.meal==="soir"); if(soir) plan.push(soir);
+        }
+        const dessert = dayCandidates.find(x=>x.r.meal==="dessert"); if(dessert) plan.push(dessert);
+
+        const details = []; const missingFresh = {}; const missingDry = {}; let dayIGSum=0; let dayIGCount=0;
+        for(const item of plan){
+          const scaled = scaleIngredients(item.r.ingredients, factor);
+          dayIGSum += getIGNumeric(item.r); dayIGCount++;
+          details.push({title:item.r.title, ingredients:scaled, steps:item.r.steps||[], time:item.r.time, ig:item.r.ig, igNum:getIGNumeric(item.r), tags:item.r.tags, meal:item.r.meal});
+          for(const ing in scaled){
+            const base = baseName(ing); const qty = scaled[ing];
+            const stIndex = inv.findIndex(s => s.name.toLowerCase().includes(base) || base.includes(s.name.toLowerCase()));
+            if(stIndex >= 0){
+              // deduct from simulated inv (rough conversion)
+              const stockItem = inv[stIndex];
+              if(canCoverFromStock(ing, qty, stockItem)){
+                // approximate deduction in stock units
+                const recipeUnit = (/\(g\)/.test(ing)?"g":(/\(ml\)/.test(ing)?"ml":"piece"));
+                let dec = qty;
+                if(recipeUnit==="g" && stockItem.unit==="kg") dec = qty/1000;
+                if(recipeUnit==="ml" && stockItem.unit==="l") dec = qty/1000;
+                if(recipeUnit==="piece" && (stockItem.unit in {"g":1,"kg":1})){
+                  const key = Object.keys(PIECE_TO_G).find(k => base.includes(k) || k.includes(base)); const gpp = key?PIECE_TO_G[key]:100;
+                  dec = (qty*gpp)/(stockItem.unit==="kg"?1000:1);
+                }
+                stockItem.qty = Math.max(0, (stockItem.qty||0) - dec);
+              } else {
+                const cat = guessCategory(base);
+                if(cat.startswith==="frais"){ missingFresh[ing] = (missingFresh[ing]||0) + qty; } else { missingDry[ing] = (missingDry[ing]||0) + qty; }
+              }
+            } else {
+              const cat = guessCategory(base);
+              if(cat.startswith==="frais"){ missingFresh[ing] = (missingFresh[ing]||0) + qty; } else { missingDry[ing] = (missingDry[ing]||0) + qty; }
+            }
+          }
+        }
+        const dayObj = new Date(startDate); dayObj.setDate(startDate.getDate()+d);
+        const iso = dayObj.toISOString().slice(0,10);
+        const dayIG = dayIGCount ? Math.round(dayIGSum/dayIGCount) : 0;
+        planByDay.push({dateISO: iso, items: plan, details, missingFresh, missingDry, ig: dayIG});
+      }
+
+      // Shopping list by horizons
+      const shoppingFresh = {}; const shoppingDry = {};
+      planByDay.forEach((day, idx)=>{
+        for(const [k,v] of Object.entries(day.missingDry)){ shoppingDry[k] = (shoppingDry[k]||0) + v; }
+        if(idx < obj.shopHorizon){ for(const [k,v] of Object.entries(day.missingFresh)){ shoppingFresh[k] = (shoppingFresh[k]||0) + v; } }
+      });
+
+      // Batch plan suggestions (group common bases across first 2–3 jours)
+      const batchTasks = [];
+      const firstDays = planByDay.slice(0, Math.min(3, planByDay.length));
+      const aggregate = {};
+      firstDays.forEach(day=> day.details.forEach(d => {
+        for(const [k,v] of Object.entries(d.ingredients)){
+          const base = baseName(k);
+          if(!aggregate[base]) aggregate[base]=0;
+          aggregate[base]+= (typeof v === "number" ? v : 1);
+        }
+      }));
+      // simple heuristics
+      if(aggregate["lentilles cuites"]) batchTasks.push(`Cuire en avance ${Math.round(aggregate["lentilles cuites"]*1.2)} g de lentilles (20% marge).`);
+      if(aggregate["pâtes complètes sèches"]) batchTasks.push(`Cuire ${Math.round(aggregate["pâtes complètes sèches"])} g de pâtes pour 2 repas.`);
+      if(aggregate["tomates"]) batchTasks.push(`Tailler toutes les tomates (${Math.round(aggregate["tomates"])} pièces) d’un coup.`);
+      if(aggregate["courgette"]) batchTasks.push(`Précuire les courgettes (${Math.round(aggregate["courgette"])} pièces) vapeur.`);
+
+      // KPIs
+      const allItems = planByDay.flatMap(d => d.items);
+      const avgMatch = Math.round((allItems.reduce((s,x)=>s+x.m.score,0)/Math.max(1,allItems.length))*100);
+      const totalTime = allItems.reduce((s,x)=>s+x.r.time,0);
+      const igMean = Math.round(planByDay.reduce((s,d)=>s+d.ig,0)/Math.max(1,planByDay.length));
+      const nearDlc = STOCK.filter(s => s.dlc && (new Date(s.dlc) - new Date())/(1000*60*60*24) <= 3).length;
+
+      const results = {planByDay, shoppingFresh, shoppingDry, kpis:{match:avgMatch, time:totalTime, objectives:90, ig: igMean}, start: startDate.toISOString().slice(0,10), batchTasks};
+      window._lastResults = results;
+      render(results);
+      saveHistory(results);
+    }
+
+    // ---------------- Render & Export ----------------
+    function render(results){
+      document.getElementById('kpiObjectives').textContent = results.kpis.objectives + "%";
+      document.getElementById('kpiMatch').textContent = results.kpis.match + "%";
+      document.getElementById('kpiTime').textContent = results.kpis.time + " min";
+      document.getElementById('kpiDlc').textContent = countNearDlc() + " prod.";
+      document.getElementById('kpiIG').textContent = results.kpis.ig;
+
+      const area = document.getElementById('menuArea'); area.innerHTML = "";
+      const mapMeal = {"entree":"Entrée","midi":"Déjeuner","soir":"Dîner","dessert":"Dessert"};
+      for(const day of results.planByDay){
+        const card = document.createElement('div'); card.className = "card";
+        const niceDate = new Date(day.dateISO+"T12:00:00").toLocaleDateString('fr-FR', {weekday:'long', day:'2-digit', month:'long'});
+        card.innerHTML = `<h2>${niceDate} — IG estimé: ${day.ig}</h2>`;
+        const list = document.createElement('div'); list.className = "list";
+        const ordered = [...day.items].sort((a,b)=>({entree:0,midi:1,soir:2,dessert:3}[a.r.meal]-{entree:0,midi:1,soir:2,dessert:3}[b.r.meal]));
+        for(const item of ordered){
+          const el = document.createElement('div'); el.className = "card recipe";
+          el.innerHTML = `<h3>${mapMeal[item.r.meal]} — ${item.r.title}</h3>
+            <div class="small muted">IG: ${item.r.ig} (${IG_MAP[item.r.ig]||'~'}) • ${item.r.time} min • ${item.r.tags.map(t=>`<span class='tag'>${t}</span>`).join("")}</div>`;
+          list.appendChild(el);
+        }
+        card.appendChild(list); area.appendChild(card);
+      }
+
+      const batch = document.getElementById('batchArea');
+      batch.innerHTML = results.batchTasks.length ? `<ul>${results.batchTasks.map(t=>`<li>${t}</li>`).join("")}</ul>` : "<span class='muted'>Aucune tâche groupée proposée.</span>";
+
+      renderShopping("shoppingFresh", results.shoppingFresh);
+      renderShopping("shoppingDry", results.shoppingDry);
+      renderHistory();
+    }
+
+    function renderShopping(targetId, obj){
+      const el = document.getElementById(targetId);
+      if(Object.keys(obj).length===0){ el.innerHTML = "<span class='muted'>Rien à acheter.</span>"; return; }
+      const items = Object.entries(obj).map(([k,v])=>`<li>${k}: <strong>${formatQty(v)}</strong></li>`).join("");
+      el.innerHTML = `<ul>${items}</ul>`;
+    }
+    function formatQty(v){ return (typeof v === "number" && Math.abs(v - Math.round(v))<1e-6) ? Math.round(v) : v; }
+
+    function exportPlan(){
+      const r = window._lastResults; if(!r){ alert("Génère d'abord un menu."); return; }
+      const lines = []; const mapMeal = {"entree":"Entrée","midi":"Déjeuner","soir":"Dîner","dessert":"Dessert"};
+      lines.push("Menus (V4)");
+      for(const day of r.planByDay){
+        const niceDate = new Date(day.dateISO+"T12:00:00").toLocaleDateString('fr-FR', {weekday:'long', day:'2-digit', month:'long'});
+        lines.push("== " + niceDate + ` (IG ${day.ig}) ==`);
+        const ordered = [...day.items].sort((a,b)=>({entree:0,midi:1,soir:2,dessert:3}[a.r.meal]-{entree:0,midi:1,soir:2,dessert:3}[b.r.meal]));
+        for(const it of ordered){ lines.push(`- ${mapMeal[it.r.meal]} — ${it.r.title} (${it.r.time} min, IG ${it.r.ig})`); }
+        lines.push("");
+      }
+      lines.push("Batch cooking:"); (r.batchTasks||[]).forEach(t=>lines.push("- "+t));
+      lines.push(""); lines.push("Courses — Frais"); if(Object.keys(r.shoppingFresh).length===0) lines.push("- Rien"); else for(const [k,v] of Object.entries(r.shoppingFresh)) lines.push(`- ${k}: ${formatQty(v)}`);
+      lines.push("Courses — Secs"); if(Object.keys(r.shoppingDry).length===0) lines.push("- Rien"); else for(const [k,v] of Object.entries(r.shoppingDry)) lines.push(`- ${k}: ${formatQty(v)}`);
+      const blob = new Blob([lines.join("\n")], {type:"text/plain"}); const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = "menus_export_v4.txt"; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // ---------------- Commit & History ----------------
+    function commitPlan(){
+      const r = window._lastResults; if(!r) return alert("Aucun plan.");
+      for(const day of r.planByDay){
+        for(const item of day.details || []){
+          for(const [ing,qty] of Object.entries(item.ingredients)){ deductStock(ing, qty); }
+        }
+      }
+      saveStock(); alert("Stock mis à jour.");
+    }
+
+    function saveHistory(results){
+      const hist = JSON.parse(localStorage.getItem("menus.history")||"[]");
+      const entry = { ts: Date.now(), start: results.start, days: results.planByDay.length, data: results }; hist.unshift(entry);
+      if(hist.length > 50) hist.pop();
+      try{ localStorage.setItem("menus.history", JSON.stringify(hist)); }catch(e){ alert("Espace saturé. Purger l’historique ?"); }
+    }
+    function renderHistory(){
+      const hist = JSON.parse(localStorage.getItem("menus.history")||"[]");
+      const box = document.getElementById('history');
+      if(hist.length===0){ box.innerHTML = "<span class='muted'>Aucun plan sauvegardé.</span>"; return; }
+      const rows = hist.map((h,i)=>{
+        const when = new Date(h.ts).toLocaleString('fr-FR', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+        return `<tr><td>${when}</td><td>${h.start}</td><td>${h.days} j</td><td><button class='btn' onclick='loadHistory(${i})'>Charger</button></td><td><button class='btn danger' onclick='deleteHistory(${i})'>Supprimer</button></td></tr>`;
+      }).join("");
+      box.innerHTML = `<table><thead><tr><th>Créé</th><th>Début</th><th>Horizon</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    function loadHistory(i){ const hist = JSON.parse(localStorage.getItem("menus.history")||"[]"); const entry = hist[i]; if(!entry) return; window._lastResults = entry.data; render(entry.data); }
+    function deleteHistory(i){ const hist = JSON.parse(localStorage.getItem("menus.history")||"[]"); hist.splice(i,1); localStorage.setItem("menus.history", JSON.stringify(hist)); renderHistory(); }
+
+    function countNearDlc(){ const now=new Date(); return STOCK.filter(s => s.dlc && (new Date(s.dlc+"T23:59:59") - now)/(1000*60*60*24) <= 3).length; }
+
+    // ---------------- Settings persistence ----------------
+    function saveSettings(){ localStorage.setItem("menus.people", JSON.stringify(PEOPLE)); }
+    function loadSettings(){ PEOPLE = JSON.parse(localStorage.getItem("menus.people")||"[]"); renderPeople(); }
+    function saveAll(){
+      const data = { obj: objectives() };
+      localStorage.setItem("menus.settings", JSON.stringify(data));
+      saveStock(); saveSettings();
+      alert("Réglages & stock sauvegardés.");
+    }
+    function loadAll(){
+      loadSettings(); loadStock(); renderStock();
+      const data = JSON.parse(localStorage.getItem("menus.settings")||"null");
+      if(data){
+        const o = data.obj || {};
+        document.getElementById('objIG').checked = !!o.ig;
+        document.getElementById('objMicrobiome').checked = !!o.microbiome;
+        document.getElementById('objDiabetes').checked = !!o.diabetes;
+        document.getElementById('objChol').checked = !!o.chol;
+        document.getElementById('objEveningPasta').checked = !!o.eveningPasta;
+        document.getElementById('objRationalize').checked = !!o.rationalize;
+        document.getElementById('maxIngredients').value = o.maxIng || "";
+        document.getElementById('cravings').value = o.cravings || "";
+        document.getElementById('exclusions').value = o.exclusions || "";
+        (o.seasons||[]).forEach(s=>{ const el = Array.from(document.querySelectorAll('.season')).find(x=>x.value===s); if(el) el.checked = true; });
+        document.getElementById('horizon').value = o.horizon || 7;
+        document.getElementById('shopHorizon').value = o.shopHorizon || 3;
+      }
+      renderPeople(); renderHistory();
+    }
+    loadAll();
+  </script>
+</body>
+</html>
